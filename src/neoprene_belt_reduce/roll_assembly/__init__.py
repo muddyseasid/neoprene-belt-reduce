@@ -1,0 +1,51 @@
+"""Roll-scoped peel-strength assembly, restart recovery, and multi-line coalescing."""
+
+from .contracts import (
+    COALESCE_STRATEGIES,
+    DEFAULT_COALESCE_MAX_WAIT_MS,
+    DEFAULT_MAX_BUFFERED_ITEMS,
+    DEFAULT_MAX_ELAPSED_MS,
+    DEFAULT_PEAK_MEMORY_KIB,
+    ROLL_ASSEMBLY_STATE_VERSION,
+    STRATEGY_BARRIER,
+    STRATEGY_BOUNDED,
+    STRATEGY_INDEPENDENT,
+    CoalesceBudget,
+    CoalesceEvent,
+    CoalesceStrategyOutcome,
+    ReleaseDecision,
+    RollAssemblyError,
+    RollKey,
+    RollShardEvidence,
+    RollStrengthReceipt,
+)
+from .service import (
+    CoalescingGate,
+    MultiLineRollCoordinator,
+    RollAssemblyService,
+    simulate_coalescing_strategies,
+)
+
+__all__ = [
+    "COALESCE_STRATEGIES",
+    "DEFAULT_COALESCE_MAX_WAIT_MS",
+    "DEFAULT_MAX_BUFFERED_ITEMS",
+    "DEFAULT_MAX_ELAPSED_MS",
+    "DEFAULT_PEAK_MEMORY_KIB",
+    "ROLL_ASSEMBLY_STATE_VERSION",
+    "STRATEGY_BARRIER",
+    "STRATEGY_BOUNDED",
+    "STRATEGY_INDEPENDENT",
+    "CoalesceBudget",
+    "CoalesceEvent",
+    "CoalesceStrategyOutcome",
+    "ReleaseDecision",
+    "RollAssemblyError",
+    "RollKey",
+    "RollShardEvidence",
+    "RollStrengthReceipt",
+    "CoalescingGate",
+    "MultiLineRollCoordinator",
+    "RollAssemblyService",
+    "simulate_coalescing_strategies",
+]

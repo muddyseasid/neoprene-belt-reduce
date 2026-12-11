@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import time
 from typing import Iterable, Mapping, Sequence
 
 from .contracts import (
@@ -15,6 +16,16 @@ from .contracts import (
     SliceFilterPolicy,
 )
 
+_MEASUREMENT_KEYS: tuple[str, ...] = (
+    "cord_tension_n",
+    "compound_mooney",
+    "nip_gap_mm",
+    "roll_temp_c",
+    "peel_force_n_mm",
+)
+_EMPTY_MARKER_KEYS: tuple[str, ...] = ("is_empty_slot", "empty_slot", "slot_empty")
+_EXPIRY_KEYS: tuple[str, ...] = ("expires_at_ms", "expire_at_ms", "valid_until_ms")
+
 
 def _is_finite_real(value: object) -> bool:
     if isinstance(value, bool):
@@ -22,6 +33,30 @@ def _is_finite_real(value: object) -> bool:
     if not isinstance(value, (int, float)):
         return False
     return math.isfinite(float(value))
+
+
+def _truthy_marker(value: object) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return False
+    if isinstance(value, (int, float)):
+        return float(value) != 0.0
+    return str(value).strip().lower() in {"true", "1", "yes", "y", "空", "是"}
+
+
+def _optional_int(row: Mapping[str, object], keys: Sequence[str]) -> int | None:
+    for key in keys:
+        if key in row and row[key] is not None:
+            return int(row[key])  # type: ignore[arg-type]
+    return None
+
+
+def _row_is_empty_slot(row: Mapping[str, object]) -> bool:
+    """Recognize explicit empty-slot markers and slots carrying no measurements."""
+    if any(_truthy_marker(row.get(key)) for key in _EMPTY_MARKER_KEYS):
+        return True
+    return all(row.get(key) is None or key not in row for key in _MEASUREMENT_KEYS)
 
 
 class CalenderRollSliceService:
@@ -49,25 +84,39 @@ class CalenderRollSliceService:
         return f"shard-{bucket_idx:02d}"
 
     def parse_readings(self, raw_rows: Sequence[Mapping[str, object]]) -> tuple[CalenderReading, ...]:
-        """Parse dictionary payloads into typed CalenderReading objects."""
+        """Parse dictionary payloads into typed CalenderReading objects.
+
+        Empty-slot markers (explicit flags or rows without any measurement values)
+        parse as masked ``is_empty_slot`` readings so intake can reject-and-count
+        them instead of failing the whole submission with a malformed payload.
+        """
         parsed: list[CalenderReading] = []
         for idx, row in enumerate(raw_rows):
+            if isinstance(row, CalenderReading):
+                parsed.append(row)
+                continue
             try:
+                empty_slot = _row_is_empty_slot(row)
                 reading = CalenderReading(
                     roller_line=str(row["roller_line"]),
                     belt_lot=str(row["belt_lot"]),
                     gauge_seq=int(row["gauge_seq"]),
-                    roller_id=str(row["roller_id"]),
-                    sample_ts_ms=int(row["sample_ts_ms"]),
-                    cord_tension_n=float(row["cord_tension_n"]),
-                    compound_mooney=float(row["compound_mooney"]),
-                    nip_gap_mm=float(row["nip_gap_mm"]),
-                    roll_temp_c=float(row["roll_temp_c"]),
-                    peel_force_n_mm=float(row["peel_force_n_mm"]),
+                    roller_id=str(row.get("roller_id", "")),
+                    sample_ts_ms=int(row.get("sample_ts_ms", 0)),
+                    cord_tension_n=0.0 if empty_slot else float(row["cord_tension_n"]),
+                    compound_mooney=0.0 if empty_slot else float(row["compound_mooney"]),
+                    nip_gap_mm=0.0 if empty_slot else float(row["nip_gap_mm"]),
+                    roll_temp_c=0.0 if empty_slot else float(row["roll_temp_c"]),
+                    peel_force_n_mm=0.0 if empty_slot else float(row["peel_force_n_mm"]),
                     roller_weight=float(row.get("roller_weight", 1.0)),
                     is_splice=bool(row.get("is_splice", False)),
                     is_padding=bool(row.get("is_padding", False)),
                     recipe_version=int(row.get("recipe_version", 1)),
+                    is_empty_slot=empty_slot and (
+                        any(_truthy_marker(row.get(key)) for key in _EMPTY_MARKER_KEYS)
+                        or all(row.get(key) is None for key in _MEASUREMENT_KEYS)
+                    ),
+                    expires_at_ms=_optional_int(row, _EXPIRY_KEYS),
                 )
             except (KeyError, TypeError, ValueError) as exc:
                 raise ValueError(f"Malformed calender reading at index {idx}: {exc}") from exc
@@ -75,6 +124,8 @@ class CalenderRollSliceService:
         return tuple(parsed)
 
     def _rejection_reason(self, reading: CalenderReading, policy: SliceFilterPolicy) -> str | None:
+        if reading.is_empty_slot:
+            return "empty_slot"
         if reading.is_padding:
             return "padding_masked"
         if reading.is_splice:
@@ -88,6 +139,16 @@ class CalenderRollSliceService:
                 return "recipe_version_mismatch"
         if policy.cutoff_ts_ms is not None and reading.sample_ts_ms > policy.cutoff_ts_ms:
             return "future_timestamp_cutoff"
+        now_ms = policy.now_ms if policy.now_ms is not None else int(time.time() * 1000)
+        if reading.expires_at_ms is not None and now_ms > int(reading.expires_at_ms):
+            return "expired_reading"
+        age_limit_ms = policy.effective_max_age_ms()
+        if (
+            age_limit_ms is not None
+            and age_limit_ms >= 0
+            and now_ms - reading.sample_ts_ms > age_limit_ms
+        ):
+            return "expired_reading"
         if not _is_finite_real(reading.roller_weight):
             return "non_finite_weight"
         if float(reading.roller_weight) < policy.min_roller_weight:

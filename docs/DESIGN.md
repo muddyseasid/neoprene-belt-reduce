@@ -18,11 +18,12 @@ calender_roll_slice
                                             ▼
 belt_snapshot_db ─────────────────> pipeline.py & calender_replay_kit
                                             │
+                                            ├──> roll_assembly (roll-scoped exact receipts + coalescing gate)
                                             ▼
                                    http_api.py / cli.py
 ```
 
-Cross-subpackage imports occur strictly along this DAG through public package exports, `contracts.py`, or `service.py`.
+Cross-subpackage imports occur strictly along this DAG through public package exports, `contracts.py`, or `service.py`. `roll_assembly` sits at the orchestration layer: it imports only `calender_roll_slice.contracts` and `tooth_shard_reduce`/`peel_force_norm` contracts, and `pipeline.py` owns its lifecycle and snapshot persistence.
 
 ## 3. Core Numerical and State Invariants
 
@@ -50,6 +51,13 @@ Cross-subpackage imports occur strictly along this DAG through public package ex
 
 ### 3.6 SQLite WAL Optimistic Concurrency and Rollback
 `belt_snapshot_db` persists `calender_versions`, `roll_audit_log`, and `revoked_shards` in WAL mode (`PRAGMA journal_mode=WAL`) using `BEGIN IMMEDIATE` transactions. Every commit and rollback monotonically advances `generation`, fencing stale concurrent writers with `ConcurrencyConflictError`. Reusing a `submission_key` with an identical payload digest returns `duplicate_noop`; reusing it with a modified payload raises `IdempotencyConflictError`.
+
+### 3.7 Roll-Scoped Assembly, Recovery, and Bounded Coalescing
+The global ledger digest drives online regression and drift, but lab acceptance is per physical roll `(roller_line, belt_lot)`. `roll_assembly.RollAssemblyService` reduces each accepted roll group into a strength-only exact `10^12` integer digest (raw `roller_weight` and `peel_force_n_mm` only, so online feature normalization history cannot move the answer) and upserts contributions by `"{shard_id}::{roll_key}"`. Because the merged statistics are plain integer sums, whole-roll, split-shard, shuffled, and restart-replayed executions produce byte-identical roll `digest_hash` and quantized `strength_n_mm`; replaying a committed shard after a crash replaces its contribution instead of double-counting. Roll state and the per-submission canonical slices live inside the version `state_json`, so a new process on the same file ledger restores every receipt (verified by the `roll-replay` scenario, which performs real SIGTERM restart through the HTTP server).
+
+Intake rejects empty slots (`empty_slot`, including marker-only dictionary rows and top-level `empty_slots`) and expired readings (`expired_reading` via `now_ms`/`max_reading_age_ms` or `expires_at_ms`) before any reduction; they appear only in rejection evidence, never in strength or audit sample counts. Mixed compound batches are isolated by the roll key: a high-Mooney line's contributions never merge into a neighbor line's receipt.
+
+`CoalescingGate` implements the multi-line time/memory trade-off as a deterministic state machine over arrival events: `independent` releases each line immediately (fast lines are never blocked), `barrier` holds all lines until the expected cohort arrives (best combined timing, worst fast-line latency), and `bounded` releases complete/ready lines immediately but otherwise waits at most `CoalesceBudget.max_wait_ms` and flushes at the deadline; buffered-item pressure (`max_buffered_items`) forces an early flush. `simulate_coalescing_strategies` replays one virtual-clock stream through all three policies without sleeping, reporting release timelines and wait evidence; the replay runner additionally measures real `elapsed_ms` and `tracemalloc` peak against the existing 64,000 KiB budget.
 
 ## 4. Phase-2 Extension Hooks
 

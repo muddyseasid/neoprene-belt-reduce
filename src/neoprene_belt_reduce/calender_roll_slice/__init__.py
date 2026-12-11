@@ -8,6 +8,8 @@ from .contracts import (
     RejectionEntry,
     SliceBatchResult,
     SliceFilterPolicy,
+    canonical_slice_from_dict,
+    canonical_slice_to_dict,
 )
 from .service import CalenderRollSliceService
 
@@ -19,5 +21,7 @@ __all__ = [
     "RejectionEntry",
     "SliceBatchResult",
     "SliceFilterPolicy",
+    "canonical_slice_from_dict",
+    "canonical_slice_to_dict",
     "CalenderRollSliceService",
 ]

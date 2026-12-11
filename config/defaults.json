@@ -22,6 +22,8 @@
   "quarantine_z_limit": 3.5,
   "drift_alert_threshold": 0.65,
   "default_recipe_tag": "CR-TOOTH-STD-V1",
+  "roll_peak_memory_kib": 64000.0,
+  "roll_coalesce_max_wait_ms": 50.0,
   "http_host": "127.0.0.1",
   "http_port": 8000
 }

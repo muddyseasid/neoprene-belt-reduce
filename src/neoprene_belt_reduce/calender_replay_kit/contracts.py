@@ -101,3 +101,39 @@ class BenchmarkReport:
             "peak_memory_kib": self.peak_memory_kib,
             "final_digest_hash": self.final_digest_hash,
         }
+
+
+@dataclass(frozen=True)
+class RollReplayCheck:
+    """Pass/fail evidence for one roll-shard recovery / isolation check."""
+
+    name: str
+    passed: bool
+    detail: str
+
+    def to_dict(self) -> dict[str, object]:
+        return {"name": self.name, "passed": self.passed, "detail": self.detail}
+
+
+@dataclass(frozen=True)
+class RollShardReplayReport:
+    """End-to-end roll shard recovery, line isolation, rejection, and coalesce audit."""
+
+    all_passed: bool
+    checks: tuple[RollReplayCheck, ...]
+    rolls: tuple[dict[str, object], ...]
+    coalescing: dict[str, object]
+    elapsed_ms: float
+    peak_memory_kib: float
+    budget: dict[str, object]
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "all_passed": self.all_passed,
+            "checks": [check.to_dict() for check in self.checks],
+            "rolls": [dict(row) for row in self.rolls],
+            "coalescing": self.coalescing,
+            "elapsed_ms": round(self.elapsed_ms, 3),
+            "peak_memory_kib": round(self.peak_memory_kib, 2),
+            "budget": dict(self.budget),
+        }

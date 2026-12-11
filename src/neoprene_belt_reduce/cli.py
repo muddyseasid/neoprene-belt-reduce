@@ -36,6 +36,13 @@ def _build_parser() -> argparse.ArgumentParser:
     p_fault = sub.add_parser("fault-replay", help="Verify six-mode parity, rollback purge, and quarantine")
     p_fault.add_argument("--seed", type=int, default=42, help="Deterministic dataset seed")
 
+    p_roll = sub.add_parser(
+        "roll-replay",
+        aliases=["shard-replay", "roll-demo"],
+        help="Verify shard interruption/restart parity, line isolation, rejection, and coalescing budget",
+    )
+    p_roll.add_argument("--seed", type=int, default=42, help="Deterministic scenario seed")
+
     p_serve = sub.add_parser("serve", help="Run the stdlib ThreadingHTTPServer API")
     p_serve.add_argument("--host", type=str, default="0.0.0.0", help="Bind host address")
     p_serve.add_argument("--port", type=int, default=8000, help="Bind TCP port")
@@ -82,6 +89,7 @@ def run_demo(seed: int = 42, items: int = 24, db_path: str = ":memory:") -> dict
                 "generation": first["generation"],
                 "accepted_count": first["accepted_count"],
                 "weighted_mean_peel": first["weighted_mean_peel"],
+                "roll_strengths": first.get("roll_strengths", {}),
             },
             "idempotent_replay_status": replay_dup["status"],
             "second_submission_version": second["version_id"],
@@ -91,6 +99,8 @@ def run_demo(seed: int = 42, items: int = 24, db_path: str = ":memory:") -> dict
                 "active_generation": ledger["active_generation"],
                 "active_sample_count": ledger["active_sample_count"],
                 "pending_samples": ledger["pending_samples"],
+                "roll_strengths": ledger.get("roll_strengths", {}),
+                "roll_receipts": ledger.get("roll_receipts", []),
             },
         }
     finally:
@@ -115,6 +125,15 @@ def run_fault_replay(seed: int = 42) -> dict[str, object]:
     return payload
 
 
+def run_roll_replay(seed: int = 42) -> dict[str, object]:
+    """Execute the roll shard recovery, line isolation, and coalescing audit."""
+    kit = CalenderReplayKitService()
+    report = kit.run_roll_shard_replay(seed=seed)
+    payload = report.to_dict()
+    payload["command"] = "roll-replay"
+    return payload
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point returning POSIX exit code."""
     parser = _build_parser()
@@ -132,6 +151,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "fault-replay":
         output = run_fault_replay(seed=args.seed)
+        print(json.dumps(output, indent=2, sort_keys=True))
+        return 0 if bool(output["all_passed"]) else 1
+
+    if args.command in {"roll-replay", "shard-replay", "roll-demo"}:
+        output = run_roll_replay(seed=args.seed)
         print(json.dumps(output, indent=2, sort_keys=True))
         return 0 if bool(output["all_passed"]) else 1
 

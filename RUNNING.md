@@ -14,4 +14,6 @@ PYTHONPATH=src python3 -m unittest discover -s tests -p "test_*.py" -v
 PYTHONPATH=src python3 -m pytest -q
 ```
 
-请优先使用仓库自带的 CLI 子命令（如 `demo`/`run`、`bench`、`fuzz`/`fault-replay`）进行终端探测、压测与对抗验证；启动服务时直接沿用 README 里的本地命令，去掉 `docker compose exec -T app`。
+请优先使用仓库自带的 CLI 子命令（如 `demo`/`run`、`bench`、`fuzz`/`fault-replay`、`roll-replay`）进行终端探测、压测与对抗验证；启动服务时直接沿用 README 里的本地命令，去掉 `docker compose exec -T app`。
+
+`roll-replay`（别名 `shard-replay`/`roll-demo`）会确定性复现“分片送测中途中断 → 换进程重启 → 乱序补片/重放”的全过程，并校验同卷强度与整卷一致、空槽/过期读数被拒绝且不入账、高门尼混批不影响邻线，以及 `independent`/`barrier`/`bounded` 三种多线合算策略在耗时与峰值内存预算内的取舍；任一不变量失败时退出码为 `1`。

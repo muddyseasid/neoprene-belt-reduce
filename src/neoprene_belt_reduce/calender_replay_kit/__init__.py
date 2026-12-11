@@ -5,6 +5,8 @@ from .contracts import (
     FaultReplayReport,
     FaultScenarioResult,
     ModeOutcome,
+    RollReplayCheck,
+    RollShardReplayReport,
     SixModeParityReport,
 )
 from .service import CalenderReplayKitService, generate_calender_dataset
@@ -14,6 +16,8 @@ __all__ = [
     "FaultReplayReport",
     "FaultScenarioResult",
     "ModeOutcome",
+    "RollReplayCheck",
+    "RollShardReplayReport",
     "SixModeParityReport",
     "CalenderReplayKitService",
     "generate_calender_dataset",
